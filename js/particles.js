@@ -1,27 +1,61 @@
-// 粒子与飘字：尘土、糖屑、光点、飞向 HUD 的糖球
-// 原则：所有粒子都"慢、软、半透明"，不允许出现硬边和高速闪烁。
+// 粒子与飘字：固定大小的对象池 + 环形复用，避免每帧 new 对象造成 GC 抖动。
 
 import { COLORS } from './theme.js';
 import { easeOutCubic, easeInOutSine, clamp } from './easing.js';
 
+const CAPACITY = 160;
+
 export class Particles {
-  constructor() {
-    this.items = [];
+  constructor(capacity) {
+    const cap = capacity || CAPACITY;
+    this.slots = [];
+    for (let i = 0; i < cap; i++) this.slots.push({ active: false, kind: 'puff' });
+    this.cursor = 0;
+    this.live = 0;
   }
 
   clear() {
-    this.items.length = 0;
+    for (const s of this.slots) s.active = false;
+    this.live = 0;
   }
 
+  count() {
+    let n = 0;
+    for (const s of this.slots) if (s.active) n++;
+    return n;
+  }
+
+  // 环形复用：池满时覆盖最早的那个，永远不扩容
   add(p) {
-    p.life = 0;
-    p.age = 0;
-    p.layer = p.layer || 'world';
-    this.items.push(p);
-    return p;
+    const slot = this.slots[this.cursor];
+    this.cursor = (this.cursor + 1) % this.slots.length;
+    if (!slot.active) this.live++;
+    slot.active = true;
+    slot.kind = p.kind || 'puff';
+    slot.layer = p.layer || 'world';
+    slot.age = 0;
+    slot.life = p.life || 0.6;
+    slot.x = p.x;
+    slot.y = p.y;
+    slot.vx = p.vx || 0;
+    slot.vy = p.vy || 0;
+    slot.size = p.size || 4;
+    slot.grow = p.grow || 0;
+    slot.gravity = p.gravity || 0;
+    slot.rot = p.rot || 0;
+    slot.spin = p.spin || 0;
+    slot.color = p.color || COLORS.candy;
+    slot.str = p.str || '';
+    slot.size2 = p.size2 || 0;
+    slot.sx = p.sx;
+    slot.sy = p.sy;
+    slot.tx = p.tx;
+    slot.ty = p.ty;
+    slot.cx = p.cx;
+    slot.cy = p.cy;
+    return slot;
   }
 
-  // 落地/起跳的软尘土
   dust(x, y, scale) {
     const count = 7;
     for (let i = 0; i < count; i++) {
@@ -41,23 +75,23 @@ export class Particles {
     }
   }
 
-  // 收集糖球：一圈光点 + 一个扩散环
   pickup(x, y, scale) {
     this.add({
       kind: 'ring',
-      x, y,
-      r0: 4 * scale,
-      r1: 26 * scale,
+      x,
+      y,
+      size: 4 * scale,
+      size2: 26 * scale,
       life: 0.45,
-      color: 'rgba(255, 214, 150, 0.75)',
-      layer: 'world'
+      color: 'rgba(255, 214, 150, 0.75)'
     });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
       const sp = 40 + Math.random() * 40;
       this.add({
         kind: 'spark',
-        x, y,
+        x,
+        y,
         vx: Math.cos(a) * sp * scale,
         vy: Math.sin(a) * sp * scale - 20,
         size: (2 + Math.random() * 2.4) * scale,
@@ -67,14 +101,14 @@ export class Particles {
     }
   }
 
-  // 撞到障碍：糖衣碎片
   sugarBreak(x, y, scale) {
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
       const sp = 60 + Math.random() * 90;
       this.add({
         kind: 'shard',
-        x, y: y - 20 * scale,
+        x,
+        y: y - 20 * scale,
         vx: Math.cos(a) * sp * scale,
         vy: Math.sin(a) * sp * scale,
         size: (3 + Math.random() * 4) * scale,
@@ -87,7 +121,6 @@ export class Particles {
     }
   }
 
-  // 里程碑：花瓣雨
   petals(x, y, width) {
     for (let i = 0; i < 14; i++) {
       this.add({
@@ -96,7 +129,7 @@ export class Particles {
         y: y + Math.random() * 30,
         vx: (Math.random() - 0.5) * 22,
         vy: -20 - Math.random() * 30,
-        size: (4 + Math.random() * 4),
+        size: 4 + Math.random() * 4,
         rot: Math.random() * Math.PI,
         spin: (Math.random() - 0.5) * 3,
         life: 1.4 + Math.random() * 0.8,
@@ -105,12 +138,12 @@ export class Particles {
     }
   }
 
-  // 飘字（+1、100m…）
   text(x, y, str, opts) {
     const o = opts || {};
     this.add({
       kind: 'text',
-      x, y,
+      x,
+      y,
       vy: -42,
       str,
       size: o.size || 16,
@@ -120,13 +153,15 @@ export class Particles {
     });
   }
 
-  // 糖球飞向 HUD
   flyToHud(x, y, tx, ty, scale) {
     this.add({
       kind: 'fly',
-      x, y,
-      sx: x, sy: y,
-      tx, ty,
+      x,
+      y,
+      sx: x,
+      sy: y,
+      tx,
+      ty,
       cx: (x + tx) / 2 + (tx > x ? 40 : -40),
       cy: Math.min(y, ty) - 60,
       size: 7 * scale,
@@ -137,15 +172,13 @@ export class Particles {
   }
 
   update(dt) {
-    for (let i = this.items.length - 1; i >= 0; i--) {
-      const p = this.items[i];
+    for (const p of this.slots) {
+      if (!p.active) continue;
       p.age += dt;
       if (p.age >= p.life) {
-        this.items.splice(i, 1);
+        p.active = false;
         continue;
       }
-      const t = p.age / p.life;
-
       switch (p.kind) {
         case 'puff':
           p.x += p.vx * dt;
@@ -160,7 +193,7 @@ export class Particles {
           p.vy *= 1 - 3.2 * dt;
           break;
         case 'shard':
-          p.vy += (p.gravity || 300) * dt;
+          p.vy += p.gravity * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
           p.rot += p.spin * dt;
@@ -174,8 +207,6 @@ export class Particles {
           p.y += p.vy * dt;
           p.vy *= 1 - 1.6 * dt;
           break;
-        case 'fly':
-          break;
         default:
           break;
       }
@@ -184,78 +215,91 @@ export class Particles {
 
   render(ctx, layer) {
     const L = layer || 'world';
-    for (const p of this.items) {
-      if (p.layer !== L) continue;
+    for (const p of this.slots) {
+      if (!p.active || p.layer !== L) continue;
       const t = clamp(p.age / p.life, 0, 1);
 
-      if (p.kind === 'puff') {
-        const r = p.size + p.grow * easeOutCubic(t);
-        const a = (1 - t) * 0.55;
-        ctx.fillStyle = withAlpha(p.color, a);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.kind === 'spark') {
-        ctx.globalAlpha = 1 - t;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (1 - 0.4 * t), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      } else if (p.kind === 'ring') {
-        const r = p.r0 + (p.r1 - p.r0) * easeOutCubic(t);
-        ctx.strokeStyle = withAlpha(p.color, (1 - t) * 0.8);
-        ctx.lineWidth = 2.4 * (1 - t) + 0.6;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (p.kind === 'shard') {
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.globalAlpha = 1 - t * t;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.moveTo(0, -p.size);
-        ctx.quadraticCurveTo(p.size, 0, 0, p.size * 0.8);
-        ctx.quadraticCurveTo(-p.size, 0, 0, -p.size);
-        ctx.fill();
-        ctx.restore();
-        ctx.globalAlpha = 1;
-      } else if (p.kind === 'petal') {
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.globalAlpha = (1 - t) * 0.9;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        ctx.globalAlpha = 1;
-      } else if (p.kind === 'text') {
-        const a = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
-        ctx.globalAlpha = Math.max(0, a);
-        ctx.fillStyle = p.color;
-        ctx.font = `600 ${p.size}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(p.str, p.x, p.y);
-        ctx.globalAlpha = 1;
-        ctx.textBaseline = 'alphabetic';
-      } else if (p.kind === 'fly') {
-        const k = easeInOutSine(t);
-        const x = quad(p.sx, p.cx, p.tx, k);
-        const y = quad(p.sy, p.cy, p.ty, k);
-        const r = p.size * (1 - 0.35 * k);
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.beginPath();
-        ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2);
-        ctx.fill();
+      switch (p.kind) {
+        case 'puff': {
+          const r = p.size + p.grow * easeOutCubic(t);
+          ctx.fillStyle = withAlpha(p.color, (1 - t) * 0.55);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'spark':
+          ctx.globalAlpha = 1 - t;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (1 - 0.4 * t), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          break;
+        case 'ring': {
+          const r = p.size + (p.size2 - p.size) * easeOutCubic(t);
+          ctx.strokeStyle = withAlpha(p.color, (1 - t) * 0.8);
+          ctx.lineWidth = 2.4 * (1 - t) + 0.6;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          break;
+        }
+        case 'shard':
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = 1 - t * t;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size);
+          ctx.quadraticCurveTo(p.size, 0, 0, p.size * 0.8);
+          ctx.quadraticCurveTo(-p.size, 0, 0, -p.size);
+          ctx.fill();
+          ctx.restore();
+          ctx.globalAlpha = 1;
+          break;
+        case 'petal':
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = (1 - t) * 0.9;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          ctx.globalAlpha = 1;
+          break;
+        case 'text': {
+          const a = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
+          ctx.globalAlpha = Math.max(0, a);
+          ctx.fillStyle = p.color;
+          ctx.font = `600 ${p.size}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.str, p.x, p.y);
+          ctx.globalAlpha = 1;
+          ctx.textBaseline = 'alphabetic';
+          break;
+        }
+        case 'fly': {
+          const k = easeInOutSine(t);
+          const x = quad(p.sx, p.cx, p.tx, k);
+          const y = quad(p.sy, p.cy, p.ty, k);
+          const r = p.size * (1 - 0.35 * k);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        default:
+          break;
       }
     }
   }

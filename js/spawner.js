@@ -3,7 +3,8 @@
 
 import { LANE_COUNT } from './camera.js';
 import { createRng, pick } from './rng.js';
-import { clamp, lerp, smoothstep } from './easing.js';
+import { approachTime, gapTime, difficulty01 } from './difficulty.js';
+import { clamp } from './easing.js';
 
 export const SPAWN_Z = 620;
 export const TYPES = {
@@ -27,21 +28,6 @@ export class Spawner {
     this.sinceGate = 0;
   }
 
-  // 由距离决定"接近时间"：越远越短，但变化是平滑的
-  approachTime(distanceM) {
-    const t = smoothstep(0, 1400, distanceM);
-    return lerp(1.78, 0.95, t);
-  }
-
-  gapTime(distanceM) {
-    const t = smoothstep(0, 1400, distanceM);
-    return lerp(0.95, 0.56, t);
-  }
-
-  difficulty(distanceM) {
-    return clamp(distanceM / 1400, 0, 1);
-  }
-
   // 返回本帧要生成的障碍组（可能为空数组）
   tick(dt, distanceM) {
     const out = { obstacles: [], coins: [] };
@@ -62,7 +48,7 @@ export class Spawner {
     if (this.obstacleTimer <= 0) {
       const group = this.makeGroup(distanceM);
       out.obstacles.push(...group);
-      const gap = this.gapTime(distanceM) * (0.9 + this.rng() * 0.25);
+      const gap = gapTime(distanceM) * (0.9 + this.rng() * 0.25);
       this.obstacleTimer = gap;
       this.sinceGate += 1;
       // 每 7~9 组给一次喘息（3 秒左右），让心率降下来
@@ -80,7 +66,7 @@ export class Spawner {
   }
 
   makeGroup(distanceM) {
-    const d = this.difficulty(distanceM);
+    const d = difficulty01(distanceM);
     const r = this.rng;
     const lanes = [0, 1, 2];
 
@@ -110,7 +96,7 @@ export class Spawner {
   }
 
   obstacle(lane, type) {
-    return { lane, type: type.id, w: type.w, h: type.h, z: SPAWN_Z, phase: Math.random() * Math.PI * 2, dead: false };
+    return { lane, type: type.id, w: type.w, h: type.h, z: SPAWN_Z, phase: this.rng() * Math.PI * 2, dead: false };
   }
 
   makeCoinPattern() {
@@ -139,7 +125,7 @@ export class Spawner {
   }
 
   coin(lane, z) {
-    return { lane, z, phase: Math.random() * Math.PI * 2, dead: false, magnet: 0 };
+    return { lane, z, phase: this.rng() * Math.PI * 2, dead: false, magnet: 0 };
   }
 }
 

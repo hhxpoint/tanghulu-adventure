@@ -4,13 +4,18 @@
 import { COLORS, font } from './theme.js';
 import { roundRect } from './entities.js';
 import { panel } from './hud.js';
+import { safeBottom, hudTop } from './layout.js';
 
 export const STATES = { START: 'START', PLAYING: 'PLAYING', PAUSED: 'PAUSED', GAMEOVER: 'GAMEOVER' };
 
 export function buttonsFor(state, view) {
   const cx = view.width / 2;
   if (state === STATES.START) {
-    return [{ id: 'start', x: cx - 104, y: view.height * 0.505, w: 208, h: 54, label: '开始旅程', primary: true }];
+    const top = hudTop(view);
+    return [
+      { id: 'start', x: cx - 104, y: view.height * 0.505, w: 208, h: 54, label: '开始旅程', primary: true },
+      { id: 'mute', x: view.width - 16 - 40, y: top + 2, w: 40, h: 40, icon: 'mute' }
+    ];
   }
   if (state === STATES.PAUSED) {
     const pw = 276;
@@ -120,30 +125,89 @@ export function drawStart(ctx, view, app) {
     ctx.fill();
   });
 
-  // 最高分胶囊
-  const pillW = 168;
-  const pillH = 36;
-  const pillX = cx - pillW / 2;
-  const pillY = height * 0.375;
-  panel(ctx, pillX, pillY, pillW, pillH, 18);
-  ctx.fillStyle = COLORS.inkSoft;
-  ctx.font = font(12, 600);
-  ctx.textAlign = 'right';
-  ctx.fillText('最高', cx - 6, pillY + pillH / 2 + 0.5);
-  ctx.fillStyle = COLORS.ink;
-  ctx.font = font(17, 700);
-  ctx.textAlign = 'left';
-  ctx.fillText(String(app.best), cx + 4, pillY + pillH / 2 + 0.5);
+  // 数据卡：最高分 / 累计糖球，两列两行
+  const cardW = 228;
+  const cardH = 56;
+  const cardX = cx - cardW / 2;
+  const cardY = height * 0.368;
+  panel(ctx, cardX, cardY, cardW, cardH, 20);
 
-  // 操作提示放在最高分与按钮之间，底部留给主角
+  const colA = cardX + cardW * 0.27;
+  const colB = cardX + cardW * 0.73;
+  const rowLabel = cardY + 19;
+  const rowValue = cardY + 39;
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = COLORS.inkFaint;
+  ctx.font = font(10, 600);
+  ctx.fillText('最高', colA, rowLabel);
+  ctx.fillText('累计糖球', colB, rowLabel);
+
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = font(18, 700);
+  ctx.fillText(String(app.best), colA, rowValue);
+  ctx.fillText(String(app.totalCoins), colB, rowValue);
+
+  ctx.fillStyle = 'rgba(107, 85, 68, 0.12)';
+  ctx.fillRect(cx - 0.5, cardY + 14, 1, cardH - 28);
+
+  // 操作提示
   ctx.textAlign = 'center';
   ctx.fillStyle = COLORS.inkFaint;
   ctx.font = font(11, 600);
-  ctx.fillText('上滑跳过 · 下滑穿过 · 左右换道', cx, pillY + 58);
+  ctx.fillText('上滑跳过 · 下滑穿过 · 左右换道', cx, cardY + cardH + 22);
 
-  // 主按钮
+  // 主按钮 + 静音
   const btns = buttonsFor(STATES.START, view);
   drawButton(ctx, btns[0], app.time);
+  drawMute(ctx, btns[1], app.audio ? app.audio.enabled : true);
+}
+
+function drawMute(ctx, b, enabled) {
+  if (!b) return;
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 250, 243, 0.6)';
+  roundRect(ctx, b.x, b.y, b.w, b.h, b.h / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(233, 144, 127, 0.25)';
+  ctx.lineWidth = 1;
+  roundRect(ctx, b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, b.h / 2);
+  ctx.stroke();
+
+  ctx.fillStyle = COLORS.inkSoft;
+  // 喇叭
+  ctx.beginPath();
+  ctx.moveTo(cx - 11, cy - 3);
+  ctx.lineTo(cx - 7, cy - 3);
+  ctx.lineTo(cx - 2, cy - 8);
+  ctx.lineTo(cx - 2, cy + 8);
+  ctx.lineTo(cx - 7, cy + 3);
+  ctx.lineTo(cx - 11, cy + 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = COLORS.inkSoft;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  if (enabled) {
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy, 5, -0.9, 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy, 9, -0.8, 0.8);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, cy - 5);
+    ctx.lineTo(cx + 10, cy + 5);
+    ctx.moveTo(cx + 10, cy - 5);
+    ctx.lineTo(cx + 2, cy + 5);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 // 底部提示放在主角之后绘制，避免被角色压住
@@ -156,7 +220,7 @@ export function drawStartFooter(ctx, view, app) {
   ctx.globalAlpha = a;
   ctx.fillStyle = COLORS.ink;
   ctx.font = font(12, 700);
-  ctx.fillText('轻触任意处，开始', cx, view.height - 62);
+  ctx.fillText('轻触任意处，开始', cx, safeBottom(view) - 26);
   ctx.globalAlpha = 1;
 }
 
@@ -225,20 +289,35 @@ export function drawGameOver(ctx, view, app) {
     ctx.fillText(s.label, x, py + 166);
   });
 
-  // 串长可视化：与本局角色实际串长一致
-  const n = Math.max(4, Math.min(8, app.player.berries));
-  const totalW = (n - 1) * 19;
-  for (let i = 0; i < n; i++) {
-    const x = view.width / 2 - totalW / 2 + i * 19;
-    const y = py + 204;
-    const g = ctx.createRadialGradient(x - 2, y - 3, 1, x, y, 8);
-    g.addColorStop(0, COLORS.sugarLight);
-    g.addColorStop(0.5, COLORS.sugar);
-    g.addColorStop(1, COLORS.sugarDeep);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, 7.2, 0, Math.PI * 2);
-    ctx.fill();
+  // 本次串长：8 个槽位，直观看到这一局"长了多少"
+  const n = Math.max(0, Math.min(8, app.player.berries));
+  ctx.textAlign = 'center';
+  ctx.fillStyle = COLORS.inkFaint;
+  ctx.font = font(10, 600);
+  ctx.fillText('本次串长', view.width / 2, py + 190);
+
+  const slotGap = 21;
+  const totalW = 7 * slotGap;
+  for (let i = 0; i < 8; i++) {
+    const x = view.width / 2 - totalW / 2 + i * slotGap;
+    const y = py + 214;
+    const filled = i < n;
+    if (filled) {
+      const g = ctx.createRadialGradient(x - 2, y - 3, 1, x, y, 7.4);
+      g.addColorStop(0, COLORS.sugarLight);
+      g.addColorStop(0.5, COLORS.sugar);
+      g.addColorStop(1, COLORS.sugarDeep);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, 6.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = 'rgba(107, 85, 68, 0.18)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(x, y, 6.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   for (const b of buttonsFor(STATES.GAMEOVER, view)) drawButton(ctx, b, app.time);

@@ -3,7 +3,8 @@
 import { createView, project, laneX, CAMERA } from './camera.js';
 import { Scene } from './scene.js';
 import { Player } from './player.js';
-import { Spawner, TYPES, SPAWN_Z } from './spawner.js';
+import { Spawner, SPAWN_Z } from './spawner.js';
+import { approachTime } from './difficulty.js';
 import { Particles } from './particles.js';
 import { AudioManager } from './audio.js';
 import { drawPlayer, drawObstacle, drawCoin } from './entities.js';
@@ -11,12 +12,14 @@ import { drawHud, drawMilestone } from './hud.js';
 import { STATES, buttonsFor, hitButton, drawStart, drawStartFooter, drawPause, drawGameOver, drawFade } from './screens.js';
 import { COLORS, FEEL, TIMING } from './theme.js';
 import { clamp } from './easing.js';
+import { metersOf, scoreOf, nextMilestone } from './scoring.js';
+import { isCleared, overlapsLane, withinZWindow } from './collision.js';
+import { createStore, applyRun, wxStorage } from './save.js';
+import { insetsFrom, hudTop } from './layout.js';
 
 const STEP = 1 / 60;
 const DESPAWN_Z = 96;
-const MILESTONE_STEP = 50;
-const BEST_KEY = 'tanghulu_best';
-const COINS_KEY = 'tanghulu_total_coins';
+const MILESTONE_STEP_M = 50;
 
 export class App {
   constructor() {
@@ -40,7 +43,7 @@ export class App {
     this.scorePulse = 0;
     this.milestone = 0;
     this.milestoneValue = 0;
-    this.nextMilestone = MILESTONE_STEP;
+    this.nextMilestone = nextMilestone(0, MILESTONE_STEP_M);
     this.newRecord = false;
     this.roadOffset = 0;
     this.speed = 0;
@@ -52,6 +55,17 @@ export class App {
     this.particles = new Particles();
     this.spawner = new Spawner(20261125);
     this.audio = new AudioManager();
+    this.store = createStore(wxStorage());
+    this.saveState = null;
+    this.tutorialSeen = false;
+    this.tutorial = null;
+    this.perfSamples = 0;
+    this.perfTotal = 0;
+    this.perfMax = 0;
+    this.avgFrameMs = 0;
+    this.quality = 'high';
+    this.qualityLocked = false;
+    this.errorCount = 0;
 
     this.loop = this.loop.bind(this);
   }
@@ -77,10 +91,12 @@ export class App {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     this.view = createView(this.width, this.height);
-    this.scene = new Scene(this.view);
+    this.view.insets = insetsFrom(info);
+    this.scene = new Scene(this.view, this.dpr);
 
     this.loadProgress();
     this.audio.init();
+    this.audio.setEnabled(!this.saveState.muted);
     this.bindInput();
     this.bindLifecycle();
 
@@ -105,6 +121,7 @@ export class App {
     this.canvas.height = this.height * this.dpr;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.view = createView(this.width, this.height);
+    this.view.insets = insetsFrom(info);
     this.scene.resize(this.view);
   }
 
@@ -191,6 +208,7 @@ export class App {
   }
 
   swipe(dir) {
+    if (this.tutorial) this.dismissTutorial();
     if (dir === 'left') {
       if (this.player.moveLeft()) this.audio.play('click', 0.25);
     } else if (dir === 'right') {
@@ -202,7 +220,28 @@ export class App {
     }
   }
 
+  dismissTutorial() {
+    this.tutorial = null;
+    if (this.tutorialSeen) return;
+    this.tutorialSeen = true;
+    if (this.saveState) {
+      this.saveState.tutorialSeen = true;
+      this.store.save(this.saveState);
+    }
+  }
+
   handleTap(x, y) {
+    const btn = hitButton(buttonsFor(this.state, this.view), x, y);
+
+    if (btn && btn.id === 'mute') {
+      const next = !this.audio.enabled;
+      this.audio.setEnabled(next);
+      if (this.saveState) {
+        this.saveState.muted = !next;
+        this.store.save(this.saveState);
+      }
+      return;
+    }
     if (this.state === STATES.START) {
       this.startRun();
       return;
@@ -211,7 +250,6 @@ export class App {
       if (this.hitPause(x, y)) this.pause();
       return;
     }
-    const btn = hitButton(buttonsFor(this.state, this.view), x, y);
     if (!btn) {
       if (this.state === STATES.GAMEOVER) this.startRun();
       return;
@@ -228,7 +266,7 @@ export class App {
   }
 
   pauseRect() {
-    return { x: this.width - 16 - 36, y: 20, w: 36, h: 36 };
+    return { x: this.width - 16 - 36, y: hudTop(this.view) + 4, w: 36, h: 36 };
   }
 
   // ---------------- 状态切换 ----------------
@@ -249,13 +287,14 @@ export class App {
     this.comboAge = 1;
     this.comboBonus = 0;
     this.score = 0;
-    this.nextMilestone = MILESTONE_STEP;
+    this.nextMilestone = nextMilestone(0, MILESTONE_STEP_M);
     this.milestone = 0;
     this.newRecord = false;
     this.shake = 0;
     this.acc = 0;
     this.state = STATES.PLAYING;
     this.fade = 1;
+    this.tutorial = this.tutorialSeen ? null : { t: 3.6 };
     this.audio.play('click');
   }
 
@@ -282,41 +321,44 @@ export class App {
 
   gameOver() {
     this.state = STATES.GAMEOVER;
-    this.newRecord = Math.floor(this.score) > this.best;
-    if (this.newRecord) {
-      this.best = Math.floor(this.score);
-      this.saveProgress();
-    }
-    this.totalCoins += this.coins;
-    this.saveProgress();
+    const result = applyRun(this.saveState, { score: this.score, coins: this.coins });
+    this.saveState = result.state;
+    this.best = result.state.best;
+    this.totalCoins = result.state.totalCoins;
+    this.newRecord = result.isRecord;
+    this.store.save(this.saveState);
     this.fade = 1;
     this.audio.play('hit');
   }
 
   loadProgress() {
-    try {
-      const b = parseInt(wx.getStorageSync(BEST_KEY), 10);
-      if (!Number.isNaN(b)) this.best = b || 0;
-      const c = parseInt(wx.getStorageSync(COINS_KEY), 10);
-      if (!Number.isNaN(c)) this.totalCoins = c || 0;
-    } catch (e) {
-      this.best = 0;
-    }
-  }
-
-  saveProgress() {
-    try {
-      wx.setStorageSync(BEST_KEY, String(this.best));
-      wx.setStorageSync(COINS_KEY, String(this.totalCoins));
-    } catch (e) {
-      /* 忽略 */
-    }
+    this.saveState = this.store.load();
+    this.best = this.saveState.best;
+    this.totalCoins = this.saveState.totalCoins;
+    this.tutorialSeen = this.saveState.tutorialSeen;
   }
 
   // ---------------- 主循环（固定步长） ----------------
 
   loop(ts) {
     requestAnimationFrame(this.loop);
+    const started = Date.now();
+
+    try {
+      this.tick(ts);
+    } catch (e) {
+      this.reportError(e);
+    }
+    try {
+      this.render();
+    } catch (e) {
+      this.reportError(e);
+    }
+
+    this.sampleFrame(Date.now() - started);
+  }
+
+  tick(ts) {
     if (!this.lastTs) this.lastTs = ts;
     let dt = (ts - this.lastTs) / 1000;
     this.lastTs = ts;
@@ -331,8 +373,51 @@ export class App {
       steps++;
     }
     if (steps === 0) this.updateExtras(dt);
+  }
 
-    this.render();
+  sampleFrame(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return;
+    this.perfSamples++;
+    this.perfTotal += ms;
+    if (ms > this.perfMax) this.perfMax = ms;
+    if (!this.qualityLocked && this.perfSamples >= 120) {
+      this.avgFrameMs = this.perfTotal / this.perfSamples;
+      this.quality = this.avgFrameMs > 11 ? 'low' : 'high';
+      this.qualityLocked = true;
+    }
+  }
+
+  setQuality(q) {
+    this.quality = q === 'low' ? 'low' : 'high';
+    this.qualityLocked = true;
+  }
+
+  perfSnapshot() {
+    return {
+      quality: this.quality,
+      samples: this.perfSamples,
+      avgMs: +(this.perfSamples ? this.perfTotal / this.perfSamples : 0).toFixed(2),
+      maxMs: this.perfMax,
+      particles: this.particles.count(),
+      obstacles: this.obstacles.length,
+      coins: this.coinItems.length
+    };
+  }
+
+  reportError(e) {
+    this.errorCount++;
+    if (this.errorCount <= 3) {
+      try {
+        console.error('[tanghulu]', e && e.stack ? e.stack : e);
+      } catch (err) {
+        /* ignore */
+      }
+    }
+    try {
+      wx.setStorageSync('tanghulu_last_error', String((e && e.message) || e).slice(0, 240));
+    } catch (err) {
+      /* ignore */
+    }
   }
 
   update(dt) {
@@ -345,6 +430,10 @@ export class App {
     this.scene.updateAmbient(dt, this.speedNorm());
 
     if (this.state === STATES.PLAYING) this.updatePlaying(dt);
+    if (this.tutorial && this.state === STATES.PLAYING) {
+      this.tutorial.t -= dt;
+      if (this.tutorial.t <= 0) this.dismissTutorial();
+    }
 
     // 数字滚动
     this.coinDisplay += (this.coins - this.coinDisplay) * Math.min(1, dt * 10);
@@ -363,12 +452,12 @@ export class App {
   }
 
   updatePlaying(dt) {
-    const approach = this.spawner.approachTime(this.distanceM);
+    const approach = approachTime(this.distanceM);
     this.speed = (SPAWN_Z - CAMERA.playerZ) / approach;
 
     const dz = this.speed * dt;
     this.distanceUnits += dz;
-    this.distanceM = this.distanceUnits / 100;
+    this.distanceM = metersOf(this.distanceUnits);
     this.roadOffset += dz;
 
     // 生成
@@ -395,6 +484,7 @@ export class App {
       this.particles.dust(foot.x, foot.y, foot.scale);
       this.audio.play('land', 0.5);
     }
+    this.applyMagnet(dt);
     this.checkObstacles();
     this.checkCoins();
 
@@ -403,10 +493,10 @@ export class App {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
-    this.score = Math.floor(this.distanceM) + this.coins * 10 + this.comboBonus;
+    this.score = scoreOf(this.distanceM, this.coins, this.comboBonus);
 
     if (this.distanceM >= this.nextMilestone) {
-      this.nextMilestone += MILESTONE_STEP;
+      this.nextMilestone = nextMilestone(this.distanceM, MILESTONE_STEP_M);
       this.milestone = TIMING.milestone;
       this.milestoneValue = this.distanceM;
       this.audio.play('milestone');
@@ -417,29 +507,20 @@ export class App {
 
   checkObstacles() {
     const pb = this.player.bounds();
-    const zWindow = Math.max(16, this.speed * 0.016 * 1.6);
 
     for (const o of this.obstacles) {
-      if (Math.abs(o.z - CAMERA.playerZ) > zWindow) continue;
-      const ox = laneX(o.lane);
-      if (Math.abs(this.player.x - ox) > o.w / 2 + pb.w / 2 - 4) continue;
-      if (this.isCleared(o)) continue;
+      if (!withinZWindow(o.z, CAMERA.playerZ, this.speed, 16)) continue;
+      if (!overlapsLane(this.player.x, pb.w, laneX(o.lane), o.w, 4)) continue;
+      if (isCleared(o.type, this.player)) continue;
       this.hitObstacle(o);
       return;
     }
   }
 
-  isCleared(o) {
-    const type = TYPES[o.type];
-    const p = this.player;
-    if (o.type === 'gate') return p.state === 'slide';
-    const clearH = o.type === 'pebble' ? 24 : o.type === 'mist' ? 2 : 58;
-    return p.y >= clearH;
-  }
-
   hitObstacle(o) {
     const result = this.player.takeHit();
     if (result === 'ignore') return;
+    this.player.setMood('hurt');
 
     const pos = project(this.view, this.player.x, 0, CAMERA.playerZ);
     this.particles.sugarBreak(pos.x, pos.y - 34 * pos.scale, pos.scale);
@@ -461,10 +542,26 @@ export class App {
     }
   }
 
+  // 糖球磁吸：靠得够近时轻轻被吸过来
+  applyMagnet(dt) {
+    for (const c of this.coinItems) {
+      const baseX = laneX(c.lane);
+      const dx = this.player.x - baseX;
+      const dz = c.z - CAMERA.playerZ;
+      if (dz > -20 && dz < 170 && Math.abs(dx) < 80) {
+        const target = Math.max(-34, Math.min(34, dx));
+        c.pull += (target - (c.pull || 0)) * Math.min(1, dt * 6);
+      } else {
+        c.pull = (c.pull || 0) * (1 - Math.min(1, dt * 4));
+      }
+      c.pull = Math.max(-36, Math.min(36, c.pull || 0));
+    }
+  }
+
   checkCoins() {
     for (const c of this.coinItems) {
-      if (Math.abs(c.z - CAMERA.playerZ) > 17) continue;
-      if (Math.abs(this.player.x - laneX(c.lane)) > 34) continue;
+      if (Math.abs(c.z - CAMERA.playerZ) > 20) continue;
+      if (Math.abs(this.player.x - (laneX(c.lane) + (c.pull || 0))) > 32) continue;
       if (this.player.y > 62) continue;
       this.collectCoin(c);
     }
@@ -479,6 +576,7 @@ export class App {
     this.scorePulse = 1;
     // 串长成长：每 5 颗糖球多一颗果子，最多 8 颗
     this.player.berries = Math.min(8, 4 + Math.floor(this.coins / 5));
+    this.player.setMood('happy');
 
     const p = project(this.view, laneX(c.lane), 18, CAMERA.playerZ);
     this.particles.pickup(p.x, p.y, p.scale);
@@ -504,7 +602,7 @@ export class App {
     const shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 4 : 0;
     ctx.translate(shakeX, bob + shakeY);
 
-    this.scene.render(ctx, this.roadOffset, this.time, this.speedNorm());
+    this.scene.render(ctx, this.roadOffset, this.time, this.speedNorm(), this.quality);
 
     // 远处的先画
     const items = [];
@@ -552,7 +650,8 @@ export class App {
       comboAge: this.comboAge,
       scorePulse: this.scorePulse,
       milestone: this.milestone,
-      milestoneValue: this.milestoneValue
+      milestoneValue: this.milestoneValue,
+      tutorial: this.tutorial ? this.tutorial.t : 0
     };
   }
 }

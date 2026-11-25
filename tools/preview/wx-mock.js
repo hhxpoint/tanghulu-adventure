@@ -32,12 +32,15 @@
   window.__realNow = realNow;
 
   // ---- 屏幕 Canvas ----
+  const VW = window.innerWidth || DESIGN_WIDTH;
+  const VH = window.innerHeight || DESIGN_HEIGHT;
+
   const canvas = document.createElement('canvas');
   canvas.id = 'game-canvas';
-  canvas.width = DESIGN_WIDTH;
-  canvas.height = DESIGN_HEIGHT;
-  canvas.style.width = DESIGN_WIDTH + 'px';
-  canvas.style.height = DESIGN_HEIGHT + 'px';
+  canvas.width = VW;
+  canvas.height = VH;
+  canvas.style.width = VW + 'px';
+  canvas.style.height = VH + 'px';
   canvas.style.display = 'block';
   document.body.appendChild(canvas);
 
@@ -69,18 +72,32 @@
   };
 
   // ---- wx 命名空间 ----
+  let screenCanvasCreated = false;
   window.wx = {
-    createCanvas: function () { return canvas; },
+    // 与真机一致：第一次返回屏幕 canvas，之后返回离屏 canvas
+    createCanvas: function () {
+      if (!screenCanvasCreated) {
+        screenCanvasCreated = true;
+        return canvas;
+      }
+      const off = document.createElement('canvas');
+      off.width = 1;
+      off.height = 1;
+      return off;
+    },
     getSystemInfoSync: function () {
-      return {
+      const info = {
         pixelRatio: window.devicePixelRatio || 1,
-        windowWidth: DESIGN_WIDTH,
-        windowHeight: DESIGN_HEIGHT,
-        screenWidth: DESIGN_WIDTH,
-        screenHeight: DESIGN_HEIGHT,
+        windowWidth: VW,
+        windowHeight: VH,
+        screenWidth: VW,
+        screenHeight: VH,
         platform: 'devtools',
         SDKVersion: '3.0.0'
       };
+      // 预览页可以通过 window.__SAFE_AREA 注入刘海屏安全区
+      if (window.__SAFE_AREA) info.safeArea = window.__SAFE_AREA;
+      return info;
     },
     getStorageSync: function (k) { return Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : ''; },
     setStorageSync: function (k, v) { storage[k] = v; flush(); },

@@ -91,16 +91,48 @@ export function drawPlayer(ctx, view, p, time) {
     ctx.fill();
   }
 
-  // 表情画在最上面那颗
+  // 表情画在最上面那颗：idle / happy / hurt / blink
   const eyeY = -(topY) + 1;
-  const blink = p.blink > 0 ? 0.15 : 1;
+  const blinking = p.blink > 0;
+  const mood = p.mood || 'idle';
+  ctx.strokeStyle = COLORS.face;
   ctx.fillStyle = COLORS.face;
-  ctx.beginPath();
-  ctx.ellipse(-3.6, eyeY, 1.25, 1.7 * blink, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(3.6, eyeY, 1.25, 1.7 * blink, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.lineWidth = 1.35;
+  ctx.lineCap = 'round';
+
+  if (mood === 'happy') {
+    // 弯弯的笑眼
+    ctx.beginPath();
+    ctx.arc(-3.6, eyeY + 1.2, 2.3, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(3.6, eyeY + 1.2, 2.3, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+  } else if (mood === 'hurt') {
+    // > <
+    ctx.beginPath();
+    ctx.moveTo(-5.4, eyeY - 1.6);
+    ctx.lineTo(-2.6, eyeY);
+    ctx.lineTo(-5.4, eyeY + 1.6);
+    ctx.moveTo(5.4, eyeY - 1.6);
+    ctx.lineTo(2.6, eyeY);
+    ctx.lineTo(5.4, eyeY + 1.6);
+    ctx.stroke();
+  } else if (blinking) {
+    ctx.beginPath();
+    ctx.moveTo(-5, eyeY);
+    ctx.lineTo(-2.2, eyeY);
+    ctx.moveTo(2.2, eyeY);
+    ctx.lineTo(5, eyeY);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(-3.6, eyeY, 1.25, 1.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(3.6, eyeY, 1.25, 1.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // 腮红
   ctx.fillStyle = COLORS.blush;
@@ -111,12 +143,19 @@ export function drawPlayer(ctx, view, p, time) {
   ctx.ellipse(6.4, eyeY + 3.2, 2.1, 1.3, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 微笑
+  // 嘴：开心时张一点，受伤时抿住
   ctx.strokeStyle = COLORS.face;
   ctx.lineWidth = 1.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(0, eyeY + 3.0, 2.6, 0.25 * Math.PI, 0.75 * Math.PI);
+  if (mood === 'hurt') {
+    ctx.moveTo(-2.2, eyeY + 4.2);
+    ctx.lineTo(2.2, eyeY + 4.2);
+  } else if (mood === 'happy') {
+    ctx.arc(0, eyeY + 2.4, 3.1, 0.15 * Math.PI, 0.85 * Math.PI);
+  } else {
+    ctx.arc(0, eyeY + 3.0, 2.6, 0.25 * Math.PI, 0.75 * Math.PI);
+  }
   ctx.stroke();
 
   // 小毛线帽（治愈感的关键道具）
@@ -310,7 +349,7 @@ function drawMist(ctx, x, y, w, h, s, t) {
 // ---------------- 糖球 ----------------
 
 export function drawCoin(ctx, view, c, time) {
-  const p = project(view, laneX(c.lane), 18, c.z);
+  const p = project(view, laneX(c.lane) + (c.pull || 0), 18, c.z);
   const s = p.scale;
   const spin = Math.cos(time * 2.6 + c.phase);
 

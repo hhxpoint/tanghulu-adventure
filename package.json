@@ -1,11 +1,13 @@
 {
   "name": "tanghulu-adventure",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
+  "type": "module",
   "description": "治愈系微信小游戏：糖葫芦三车道跑酷（晨雾暖光）",
   "scripts": {
     "preview": "python -m http.server 8777 --bind 127.0.0.1",
-    "sfx": "python tools/audio/make_sfx.py"
+    "sfx": "python tools/audio/make_sfx.py",
+    "test": "node --test tests/"
   },
   "keywords": [
     "wechat",

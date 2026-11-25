@@ -36,6 +36,8 @@ export class Player {
     this.berries = 4;
     this.coyote = 0;
     this.bufferJump = 0;
+    this.mood = 'idle';
+    this.moodT = 0;
   }
 
   moveLeft() {
@@ -87,6 +89,11 @@ export class Player {
     this.state = 'slide';
     this.slideT = SLIDE_TIME;
     return true;
+  }
+
+  setMood(mood, seconds) {
+    this.mood = mood;
+    this.moodT = seconds || (mood === 'happy' ? 0.55 : 0.6);
   }
 
   takeHit() {
@@ -149,6 +156,8 @@ export class Player {
     this.invuln = Math.max(0, this.invuln - dt);
     this.landPulse = Math.max(0, this.landPulse - dt * 3.2);
     this.bufferJump = Math.max(0, this.bufferJump - dt);
+    this.moodT = Math.max(0, this.moodT - dt);
+    if (this.moodT === 0) this.mood = 'idle';
 
     // 眨眼
     this.blinkT -= dt;

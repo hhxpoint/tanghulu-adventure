@@ -1,21 +1,24 @@
 // 游戏内 HUD：极简、奶油质感、不挡视线
+// 所有纵向位置都从安全区往下算（刘海屏不会被挡）。
 
 import { COLORS, font } from './theme.js';
 import { roundRect } from './entities.js';
-
-const PAD = 16;
+import { hudTop, safeBottom } from './layout.js';
+import { groundY, CAMERA } from './camera.js';
 
 export function drawHud(ctx, view, state, time) {
-  drawScore(ctx, view, state, time);
-  drawCoinPill(ctx, view, state, time);
-  drawShield(ctx, view, state);
-  drawPause(ctx, view);
-  if (state.combo >= 3) drawCombo(ctx, view, state, time);
+  const top = hudTop(view);
+  drawScore(ctx, view, state, top);
+  drawCoinPill(ctx, view, state, top);
+  drawShield(ctx, view, state, top);
+  drawPause(ctx, view, top);
+  if (state.combo >= 3) drawCombo(ctx, view, state, top);
+  if (state.tutorial > 0) drawTutorial(ctx, view, state, time);
 }
 
-function drawScore(ctx, view, state, time) {
+function drawScore(ctx, view, state, top) {
   const cx = view.width / 2;
-  const y = 46;
+  const y = top + 28;
   const pulse = state.scorePulse > 0 ? 1 + state.scorePulse * 0.06 : 1;
 
   ctx.save();
@@ -30,23 +33,33 @@ function drawScore(ctx, view, state, time) {
   ctx.fillText(String(Math.floor(state.score)), 0, 0);
   ctx.restore();
 
-  // 距离：小字，跟在分数下面
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = COLORS.inkFaint;
   ctx.font = font(11, 600);
-  ctx.fillText(`${Math.floor(state.distanceM)} m`, cx, y + 26);
+  ctx.fillText(`${Math.floor(state.distanceM)} m`, cx, y + 25);
+
+  // 里程碑进度：一条很细的线，不抢戏
+  const p = Math.max(0, Math.min(1, (state.distanceM % 50) / 50));
+  const w = 64;
+  const bx = cx - w / 2;
+  const by = y + 38;
+  ctx.fillStyle = 'rgba(107, 85, 68, 0.12)';
+  roundRect(ctx, bx, by, w, 2.5, 1.25);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(233, 144, 127, 0.75)';
+  roundRect(ctx, bx, by, Math.max(2, w * p), 2.5, 1.25);
+  ctx.fill();
 }
 
-function drawCoinPill(ctx, view, state, time) {
-  const x = PAD;
-  const y = PAD + 6;
+function drawCoinPill(ctx, view, state, top) {
+  const x = 16;
+  const y = top + 6;
   const w = 78;
   const h = 34;
 
   panel(ctx, x, y, w, h);
 
-  // 糖球图标
   const ix = x + 20;
   const iy = y + h / 2;
   const g = ctx.createRadialGradient(ix - 3, iy - 4, 1, ix, iy, 9);
@@ -62,7 +75,6 @@ function drawCoinPill(ctx, view, state, time) {
   ctx.ellipse(ix - 2.6, iy - 3, 2.2, 1.5, -0.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // 数量（可为小数动画）
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = COLORS.ink;
@@ -70,9 +82,9 @@ function drawCoinPill(ctx, view, state, time) {
   ctx.fillText(String(Math.floor(state.coinDisplay)), x + 36, y + h / 2 + 0.5);
 }
 
-function drawShield(ctx, view, state) {
-  const x = PAD + 8;
-  const y = PAD + 48;
+function drawShield(ctx, view, state, top) {
+  const x = 24;
+  const y = top + 52;
   for (let i = 0; i < state.maxShield; i++) {
     const on = i < state.shield;
     ctx.beginPath();
@@ -88,9 +100,9 @@ function drawShield(ctx, view, state) {
   }
 }
 
-function drawPause(ctx, view) {
-  const x = view.width - PAD - 36;
-  const y = PAD + 4;
+function drawPause(ctx, view, top) {
+  const x = view.width - 16 - 36;
+  const y = top + 4;
   panel(ctx, x, y, 36, 36, 18);
 
   ctx.fillStyle = COLORS.inkSoft;
@@ -100,11 +112,11 @@ function drawPause(ctx, view) {
   ctx.fill();
 }
 
-function drawCombo(ctx, view, state, time) {
+function drawCombo(ctx, view, state, top) {
   const a = Math.min(1, state.comboAge * 3) * Math.max(0, 1 - state.comboAge * 0.6);
   if (a <= 0) return;
   const cx = view.width / 2;
-  const y = 108;
+  const y = top + 88;
   ctx.save();
   ctx.globalAlpha = a;
   ctx.shadowColor = 'rgba(255, 252, 246, 0.9)';
@@ -122,6 +134,74 @@ function drawCombo(ctx, view, state, time) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`连击 ×${state.combo}`, cx, y + 0.5);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// 第一次玩的教学：三个小胶囊放在脚边，不挡跑道；任何操作或 3.6 秒后消失
+function drawTutorial(ctx, view, state, time) {
+  const a = Math.min(1, state.tutorial / 0.5);
+  const feet = groundY(view, CAMERA.playerZ);
+  const y = Math.min(safeBottom(view) - 26, feet + 56);
+  const items = [
+    { icon: 'up', label: '跳过' },
+    { icon: 'down', label: '滑过' },
+    { icon: 'left', label: '换道' }
+  ];
+  const pillW = 84;
+  const pillH = 34;
+  const gap = 8;
+  const totalW = items.length * pillW + (items.length - 1) * gap;
+  const left = view.width / 2 - totalW / 2;
+  const bob = Math.sin(time * 3.2) * 1.5;
+
+  ctx.save();
+  ctx.globalAlpha = a;
+  for (let i = 0; i < items.length; i++) {
+    const x = left + i * (pillW + gap);
+    ctx.shadowColor = 'rgba(150, 120, 96, 0.18)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = 'rgba(255, 250, 243, 0.96)';
+    roundRect(ctx, x, y + (i === 1 ? bob : 0), pillW, pillH, 17);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    const it = items[i];
+    const cx = x + 22;
+    const cy = y + pillH / 2 + (i === 1 ? bob : 0);
+    ctx.strokeStyle = COLORS.inkSoft;
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (it.icon === 'up') {
+      ctx.moveTo(cx, cy + 6);
+      ctx.lineTo(cx, cy - 6);
+      ctx.moveTo(cx - 5, cy - 1);
+      ctx.lineTo(cx, cy - 6);
+      ctx.lineTo(cx + 5, cy - 1);
+    } else if (it.icon === 'down') {
+      ctx.moveTo(cx, cy - 6);
+      ctx.lineTo(cx, cy + 6);
+      ctx.moveTo(cx - 5, cy + 1);
+      ctx.lineTo(cx, cy + 6);
+      ctx.lineTo(cx + 5, cy + 1);
+    } else {
+      ctx.moveTo(cx + 6, cy);
+      ctx.lineTo(cx - 6, cy);
+      ctx.moveTo(cx - 1, cy - 5);
+      ctx.lineTo(cx - 6, cy);
+      ctx.lineTo(cx - 1, cy + 5);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = font(12, 700);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(it.label, x + 34, y + pillH / 2 + (i === 1 ? bob : 0));
+  }
   ctx.restore();
   ctx.globalAlpha = 1;
 }
