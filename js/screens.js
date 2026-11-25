@@ -98,7 +98,7 @@ export function drawStart(ctx, view, app) {
   ctx.fillRect(0, 0, width, height);
 
   // 标题
-  const ty = height * 0.26;
+  const ty = height * 0.26 + Math.sin(app.time * 0.9) * 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.save();

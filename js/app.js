@@ -430,6 +430,11 @@ export class App {
     this.scene.updateAmbient(dt, this.speedNorm());
 
     if (this.state === STATES.PLAYING) this.updatePlaying(dt);
+    if (this.state === STATES.START) {
+      // 开始页不是一张静止的图：路面缓慢后退，主角继续呼吸
+      this.roadOffset += 42 * dt;
+      this.player.update(dt);
+    }
     if (this.tutorial && this.state === STATES.PLAYING) {
       this.tutorial.t -= dt;
       if (this.tutorial.t <= 0) this.dismissTutorial();
