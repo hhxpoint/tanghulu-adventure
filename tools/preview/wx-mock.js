@@ -96,4 +96,41 @@
   window.__wxStorage = storage;
   window.__canvas = canvas;
   window.__ready = true;
+  // 预览页在 tools/preview/ 下，资源路径要从仓库根算
+  window.__GAME_BASE = '../../';
+
+  // ---- 音频（用 HTMLAudioElement 兜底，headless 里也不会报错） ----
+  window.wx.createInnerAudioContext = function () {
+    const el = new Audio();
+    el.preload = 'auto';
+    const ctx = {
+      _src: '',
+      _volume: 1,
+      _loop: false,
+      autoplay: false,
+      obeyMuteSwitch: true,
+      get src() { return this._src; },
+      set src(v) { this._src = v; el.src = v; },
+      get volume() { return this._volume; },
+      set volume(v) { this._volume = v; el.volume = Math.max(0, Math.min(1, v)); },
+      get loop() { return this._loop; },
+      set loop(v) { this._loop = v; el.loop = v; },
+      play() {
+        const p = el.play();
+        if (p && p.catch) p.catch(function () {});
+      },
+      pause() { el.pause(); },
+      stop() { el.pause(); try { el.currentTime = 0; } catch (e) {} },
+      seek(t) { try { el.currentTime = t || 0; } catch (e) {} },
+      destroy() { el.pause(); el.src = ''; },
+      onEnded(fn) { el.addEventListener('ended', fn); },
+      offEnded(fn) { el.removeEventListener('ended', fn); }
+    };
+    return ctx;
+  };
+
+  // ---- 其他用到的小游戏 API ----
+  window.wx.vibrateShort = function () {};
+  window.wx.onWindowResize = function () {};
+  window.wx.getWindowInfo = window.wx.getSystemInfoSync;
 })();

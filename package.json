@@ -1,12 +1,18 @@
 {
-  "name": "adventure",
-  "version": "1.0.0",
-  "main": "index.js",
+  "name": "tanghulu-adventure",
+  "version": "0.2.0",
+  "private": true,
+  "description": "治愈系微信小游戏：糖葫芦三车道跑酷（晨雾暖光）",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "preview": "python -m http.server 8777 --bind 127.0.0.1",
+    "sfx": "python tools/audio/make_sfx.py"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": ""
+  "keywords": [
+    "wechat",
+    "minigame",
+    "canvas2d",
+    "runner",
+    "cozy"
+  ],
+  "license": "MIT"
 }

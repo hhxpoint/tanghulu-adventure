@@ -1,5 +1,8 @@
 # 现状体检报告 · 糖葫芦历险记
 
+> **2026-11-25 更新**：本文描述的问题已在 `feat/cozy-overhaul` 分支全部修复（相机/生成器/可躲性/HUD/单位），
+> 视觉方向与实现见 [ART_DIRECTION.md](ART_DIRECTION.md)。本报告保留，作为"为什么这样改"的证据链。
+
 > 日期：2026-11-25 · 被测版本：`main@40734ac` · 方法：浏览器无头复现 + 逐帧回放
 > 关联文档：[改造路线图](ROADMAP.md) · 预览工具：[tools/preview](../tools/preview/index.html)
 

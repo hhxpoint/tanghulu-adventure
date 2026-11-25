@@ -1,43 +1,53 @@
 # 糖葫芦历险记 · Tanghulu Adventure
 
-> 一个原生 JavaScript + Canvas 2D 的微信小游戏：三车道无尽跑酷，控制可爱的糖葫芦小人左右换道、跳跃、滑铲，躲避障碍、收集金币，挑战最高分。
+> 一个治愈系的微信小游戏：晨雾、暖阳、远山，一根戴着毛线帽的糖葫芦，在三车道上慢慢往前跑。
+> 原生 JavaScript + Canvas 2D，零第三方依赖。
 
 ![WeChat MiniGame](https://img.shields.io/badge/WeChat-MiniGame-07C160?logo=wechat&logoColor=white)
 ![Canvas 2D](https://img.shields.io/badge/Canvas-2D-BC744A)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES6-F7DF1E?logo=javascript&logoColor=black)
 ![License](https://img.shields.io/badge/License-MIT-2F6B5F)
 
-![游戏封面](docs/cover.png)
+![游戏演示](docs/screenshots/cozy-demo.gif)
 
 ---
 
-## ⚠️ 当前状态（2026-11-25）
+## 现在可以玩到什么（v0.2 晨雾暖光）
 
-这是一个**原型**，不是可玩的成品。浏览器无头复现的结论：
+| 能力 | 状态 |
+|---|---|
+| 三车道跑酷：左右换道 / 上滑跳 / 下滑铲 | ✅ |
+| 糖衣护盾：撞一下掉一层，三层才结束 | ✅ |
+| 串长成长：每 5 颗糖球多一颗果子（4→8） | ✅ |
+| 连击、每 50m 里程碑、结算页串长可视化 | ✅ |
+| 6 个合成音效（风铃/木鱼/气声），可静音 | ✅ |
+| 治愈系视觉：晨雾天空、三层远山、飘落花瓣、呼吸感 | ✅ |
+| 固定 60Hz 步进、对象池上限、帧率无关难度 | ✅ |
+| BGM / 排行榜 / 分享 / 云存档 | ❌ 见路线图 |
+| 真机验证（iOS/Android 安全区） | ⚠️ 待做 |
 
-- 主角被绘制在屏幕外（y≈1733，屏高 667），游戏里**看不到自己**；
-- 障碍生成器每帧生成一组、生成点 z 无上限增长，3 秒后池里有 250+ 障碍；
-- 水坑既不能跳也不能滑，**必死**——实测每局 3~5 秒结束。
+## 画面
 
-修复方案、分阶段计划与验收标准见：
+| 开始 | 游戏中 |
+|---|---|
+| ![开始](docs/screenshots/cozy-start.png) | ![游戏](docs/screenshots/cozy-play.png) |
 
-- [docs/AUDIT.md](docs/AUDIT.md) —— 现状体检（含证据截图与数字）
-- [docs/ROADMAP.md](docs/ROADMAP.md) —— 改造路线图（P0 能玩 → P1 好玩 → P2 留存 → P3 上线）
-
-![修复前后对比](docs/screenshots/before-after.png)
+| 跳跃 | 结束 |
+|---|---|
+| ![跳跃](docs/screenshots/cozy-jump.png) | ![结束](docs/screenshots/cozy-gameover.png) |
 
 ---
 
-## 玩法（设计目标）
+## 玩法
 
-- **三车道**：左右滑动切换车道
-- **跳跃**：上滑跳过竹子、石头
-- **滑铲**：下滑穿过红色路障
-- **收集金币**：金币 +10 分
-- **距离得分**：跑得越远分数越高
-- **难度递增**：速度与障碍密度随距离提升
-- **最高分/累计金币**：本地缓存保存
-- **暂停/继续/重新开始**：Canvas 内绘制 UI
+- **三车道**：左右滑动切换；车道切换带轻微回弹，不会瞬移
+- **跳跃**：上滑跳过芦苇、石头、晨雾
+- **滑铲**：下滑穿过糖果花门
+- **糖球**：收集后 +10 分，并让串变长
+- **糖衣护盾**：撞到障碍掉一层糖衣（碎裂粒子 + 轻震 + 短暂无敌），掉光才结束
+- **连击**：连续吃糖球，每 5 连 +5 分
+- **里程碑**：每 50 米一次花瓣雨
+- **难度**：随距离提升，但"永远至少有一条活路"是生成器的硬约束
 
 ### 操作
 
@@ -46,37 +56,39 @@
 | 左/右换道 | 左右滑动 | ← / → |
 | 跳跃 | 上滑 | ↑ / 空格 |
 | 滑铲 | 下滑 | ↓ |
-| 暂停 | 点击暂停按钮 | - |
+| 暂停 | 点右上角 | Esc |
 
 ---
 
-## 运行方式
+## 运行
 
-### 环境
-
-- 微信开发者工具（稳定版）
-- 小游戏项目，无需 npm 构建
-
-### 步骤
+### 微信开发者工具
 
 1. 打开微信开发者工具 → 导入项目
-2. 项目目录选择本仓库根目录
-3. AppID 可先用测试号/游客模式（`project.config.json` 已改为 `touristappid`）
-4. 点击“编译”，在模拟器中运行
-5. 真机预览：点击“预览”扫码
-
-> 这是**小游戏**项目（`game.js` / `game.json`），不是普通小程序；导入时请确认项目类型为“小游戏”。
+2. 目录选择仓库根目录（这是**小游戏**项目：`game.js` / `game.json`）
+3. AppID 可用测试号/游客模式（`project.config.json` 已设为 `touristappid`）
+4. 点"编译"，模拟器里直接跑；真机点"预览"扫码
 
 ### 浏览器预览（不用开发者工具）
 
-仓库自带一个 `wx` mock 预览壳，可以在 Chrome 里跑同一份代码并截图：
+仓库自带 `wx` mock + 虚拟时钟，可以在 Chrome 里跑同一份代码：
 
 ```powershell
 python -m http.server 8777 --bind 127.0.0.1
 # 打开 http://127.0.0.1:8777/tools/preview/index.html
 ```
 
-页面里用 `__advance(帧数)`、`__tap(x, y)`、`__swipe(x1,y1,x2,y2)` 手动驱动（虚拟时钟，结果可复现）。详见 [tools/preview/README.md](tools/preview/README.md)。
+页面用控制台驱动（虚拟时钟，结果可复现）：
+
+```js
+__advance(26);                 // 推进 26 帧
+__tap(187.5, 380);             // 点开始
+__swipe(187, 500, 187, 420);   // 上滑跳跃
+__swipe(120, 400, 260, 400);   // 右滑换道
+__game.player.berries;         // 读内部状态
+```
+
+详见 [tools/preview/README.md](tools/preview/README.md)。
 
 ---
 
@@ -84,24 +96,31 @@ python -m http.server 8777 --bind 127.0.0.1
 
 ```text
 tanghulu-adventure/
-├── game.js                 # 游戏主入口、状态机、循环
-├── game.json               # 小游戏运行配置
-├── project.config.json     # 开发者工具项目配置
+├── game.js                  # 入口：只负责 new App().start()
+├── game.json / project.config.json
 ├── js/
-│   ├── config.js           # 车道/速度/障碍/得分配置
-│   ├── input.js            # 触摸/键盘输入
-│   ├── player.js           # 玩家状态（换道/跳跃/滑铲）
-│   ├── obstacle.js         # 障碍物/金币对象池与生成器
-│   └── renderer.js         # 透视投影、场景、UI 渲染
-├── images/
-│   ├── background.png      # 长城公路背景
-│   └── tanghulu.png        # 糖葫芦角色（目前未被代码加载）
+│   ├── app.js               # 状态机、固定步长循环、输入、碰撞、计分
+│   ├── camera.js            # 投影与布局（纯函数）
+│   ├── scene.js             # 天空/远山/草地/路面/氛围粒子
+│   ├── entities.js          # 主角、障碍、糖球的绘制
+│   ├── player.js            # 换道/跳跃/滑铲/护盾/表情
+│   ├── spawner.js           # 按时间节奏生成，保证有活路
+│   ├── particles.js         # 尘土/糖屑/飘字/飞向 HUD 的糖球
+│   ├── hud.js               # 分数、糖球、护盾、连击、里程碑
+│   ├── screens.js           # 开始/暂停/结束 + 按钮矩形（绘制与命中共用）
+│   ├── audio.js             # 音效池、静音、失败降级
+│   ├── theme.js             # 颜色/时长/手感参数（设计令牌）
+│   ├── easing.js            # 缓动与插值
+│   └── rng.js               # 可播种随机
+├── assets/audio/            # 6 个合成音效（wav，约 107KB）
+├── tools/
+│   ├── preview/             # 浏览器预览壳（wx mock + 虚拟时钟）
+│   └── audio/make_sfx.py    # 音效生成脚本
 ├── docs/
-│   ├── cover.png           # 项目封面
-│   ├── AUDIT.md            # 现状体检报告
-│   ├── ROADMAP.md          # 改造路线图
-│   └── screenshots/        # 审计截图与修复前后对比
-├── tools/preview/          # 浏览器预览壳（wx mock + 虚拟时钟）
+│   ├── ART_DIRECTION.md     # 美术与动效方向（配色/构图/动效/音频规范）
+│   ├── ROADMAP.md           # 改造路线图
+│   ├── AUDIT.md             # 旧版体检报告（历史记录）
+│   └── screenshots/         # 演示图与 GIF
 └── README.md
 ```
 
@@ -109,67 +128,59 @@ tanghulu-adventure/
 
 ## 技术实现
 
-- **Canvas 2D**：`wx.createCanvas()`，按 devicePixelRatio 缩放
-- **伪 3D 透视**：`z` 坐标投影到屏幕，车道/障碍/金币按距离缩放
-- **对象池**：障碍物与金币复用，减少 GC
-- **状态机**：`START → PLAYING → PAUSED → GAMEOVER`
-- **输入抽象**：触摸滑动 + 键盘，便于开发调试
-- **本地存档**：`wx.setStorageSync` 保存最高分、累计金币
-
----
-
-## 素材说明
-
-- `images/background.png`：长城公路背景
-- `images/tanghulu.png`：糖葫芦角色（AI 生成素材，右下角保留原始水印）
-- 如需商用，请自行确认素材授权并替换为你拥有版权的图片
+- **固定步长 60Hz**：`app.js` 用累加器推进逻辑，渲染与逻辑解耦；同样的 30 秒在任何帧率下跑出同样的距离。
+- **相机模块化**：`camera.js` 把焦距、相机高度、主角 z 三个参数按"屏幕目标"反推（脚底固定在 83% 高度），并保证地面投影不随参数变化而漂移。
+- **生成器**：按"接近时间"（1.78s → 0.95s）调度，而不是按帧；每次生成至少留一条相邻的安全车道。
+- **对象池上限**：障碍 12、糖球 40、粒子 60。实测 60 秒峰值 4 / 23 / 8。
+- **UI 单一数据源**：按钮矩形只在 `screens.js` 定义一次，绘制和点击共用，杜绝"画在这、点在那"。
+- **音效合成**：`tools/audio/make_sfx.py` 用 numpy 合成风铃/木鱼/气声，无版权风险，全部可静音。
+- **视觉回归**：`tools/preview` + Playwright，可对开始/游戏中/暂停/结束四张图做像素比对。
 
 ---
 
 ## 测试与验收
 
-本项目为 Canvas 小游戏，主要依赖微信运行时；仓库内提供手动验收清单：
+```powershell
+# 1. 起预览
+python -m http.server 8777 --bind 127.0.0.1
 
-- [ ] 编译无报错，进入 START 界面
-- [ ] 左右滑动可换道，边界不越界
-- [ ] 上滑跳跃、下滑滑铲，动画正常
-- [ ] 撞到障碍进入 GAMEOVER，可重新开始
-- [ ] 金币加分，最高分/累计金币在重启后保留
-- [ ] 暂停/继续正常
-- [ ] 真机不同分辨率下 UI 不溢出
+# 2. 冒烟：加载无报错、能进入 PLAYING、能暂停/重开
+# 3. 长跑：连跑 60 秒，检查对象数不增长、无异常
+```
+
+当前版本实测（Chrome headless, 375×667）：
+
+- 60 秒连续跑：0 次异常，障碍峰值 4、糖球峰值 23、粒子峰值 8
+- 串长从 4 长到 8，护盾 3 层行为正确
+- 结算页显示距离/糖球/最高，新纪录判断正确（旧版恒为真的 bug 已修）
+
+手动验收清单：
+
+- [ ] 编译无报错，进入开始页
+- [ ] 左右滑动换道，边界不越界
+- [ ] 上滑跳跃能跳过芦苇/石头/晨雾，下滑能穿过花门
+- [ ] 撞到障碍掉一层糖衣，闪烁后恢复；三层掉完进入结束页
+- [ ] 每 5 颗糖球串变长，结算页串长与局内一致
+- [ ] 切后台自动暂停，回来可继续
+- [ ] 真机不同分辨率下 UI 不溢出（待补安全区）
 
 ---
+
+## 设计文档
+
+- [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) —— 配色、构图、动效参数、音频、UI 规范
+- [docs/ROADMAP.md](docs/ROADMAP.md) —— P0→P3 路线图与验收标准
+- [docs/AUDIT.md](docs/AUDIT.md) —— 旧版（v0.1）的可复现问题，保留作历史记录
+
+---
+
+## 素材与版权
+
+- 代码：MIT。
+- 音效：由本仓库脚本合成，可自由使用。
+- `images/*.png`（旧版素材）当前**未被使用**，可在正式版替换美术资源时删除。
+- 如果后续接入外部美术/音乐，请确认授权后再提交。
 
 ## License
 
-MIT License，详见 [LICENSE](LICENSE)。游戏素材版权归原作者/生成工具所有，商用前请替换。
-
-
----
-
-## 已知问题与下一步
-
-当前版本与 README 描述存在差距，下面这些**尚未实现**：
-
-| 能力 | 状态 |
-|---|---|
-| 主角可见 / 正常游戏 | ❌ 见 [AUDIT.md](docs/AUDIT.md) |
-| 道具、连击、复活 | ❌ 未实现（此前版本 README 的表述不准确） |
-| 音频（BGM/音效） | ❌ 未实现 |
-| 分享 / 好友排行 / 云存档 | ❌ 未实现 |
-| 真机适配（安全区/宽高比） | ❌ 未实现 |
-| 美术资源接入 | ❌ `images/` 未被加载 |
-
-按 [ROADMAP.md](docs/ROADMAP.md) 的 P0 修完，才谈得上"能玩"。
-
-## 开发环境
-
-- 微信开发者工具（小游戏项目）
-- 基础库 2.x+
-- 无需额外 npm 依赖（预览与测试脚本用 Python + Playwright）
-
-## 常见问题
-
-- 导入后黑屏：确认项目类型为「小游戏」，不是「小程序」。
-- 真机无法运行：检查小游戏 AppID/体验权限。
-- 运行后看不到主角：这是当前版本的已知问题，见 [AUDIT.md](docs/AUDIT.md) 第 3.1 节。
+MIT License，详见 [LICENSE](LICENSE)。

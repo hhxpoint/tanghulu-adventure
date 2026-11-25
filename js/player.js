@@ -1,17 +1,13 @@
-// 玩家类 - 糖葫芦（优化版）
+// 主角：糖葫芦小人
+// 手感原则：换道走缓动（有轻微回弹）、跳跃用固定时间（帧率无关）、落地有挤压。
 
-import {
-  LANE_WIDTH, LANE_COUNT,
-  GRAVITY, JUMP_VELOCITY, LANE_SWITCH_SPEED,
-  PLAYER_WIDTH, PLAYER_HEIGHT
-} from './config.js';
+import { LANE_COUNT, laneX } from './camera.js';
+import { TIMING, FEEL } from './theme.js';
+import { approach, easeOutBack } from './easing.js';
 
-// 玩家状态
-export const PLAYER_STATE = {
-  RUNNING: 'RUNNING',
-  JUMPING: 'JUMPING',
-  SLIDING: 'SLIDING'
-};
+export const GRAVITY = 2300;
+export const JUMP_VELOCITY = 700;
+export const SLIDE_TIME = TIMING.slide;
 
 export class Player {
   constructor() {
@@ -19,183 +15,174 @@ export class Player {
   }
 
   reset() {
-    // 位置
-    this.lane = 1;              // 当前赛道 0=左, 1=中, 2=右
-    this.x = 0;                 // 实际 X 坐标
-    this.y = 0;                 // Y 坐标（跳跃高度）
-    this.targetX = 0;           // 目标 X 坐标
-    this.velocityX = 0;         // X 轴速度（用于平滑移动）
-    this.velocityY = 0;         // Y 轴速度
-
-    // 状态
-    this.state = PLAYER_STATE.RUNNING;
-    this.isAlive = true;
-
-    // 动画参数
-    this.rotation = 0;          // 旋转角度（跳跃时倾斜）
-    this.scaleY = 1;            // Y轴缩放（下蹲时压缩）
-    this.bobOffset = 0;         // 上下浮动偏移（跑步动画）
-    this.tiltX = 0;             // 左右倾斜（切换车道时）
-
-    // 计时器
-    this.slideTimer = 0;
-    this.slideDuration = 0.6;   // 下蹲持续时间（秒）
-    this.animTimer = 0;
+    this.lane = 1;
+    this.x = 0;
+    this.targetX = 0;
+    this.y = 0;
+    this.vy = 0;
+    this.state = 'run';
+    this.slideT = 0;
+    this.invuln = 0;
+    this.shield = 3;
+    this.maxShield = 3;
+    this.tilt = 0;
+    this.squash = 1;
+    this.anim = 0;
+    this.blinkT = 2.2;
+    this.blink = 0;
+    this.landPulse = 0;
+    this.switchT = 1;
+    this.switchFrom = 0;
+    this.berries = 4;
+    this.coyote = 0;
+    this.bufferJump = 0;
   }
 
-  // 获取赛道对应的 X 坐标
-  getLaneX(lane) {
-    return (lane - 1) * LANE_WIDTH;
-  }
-
-  // 切换到左边赛道
   moveLeft() {
-    if (this.lane > 0 && this.state !== PLAYER_STATE.SLIDING) {
-      this.lane--;
-      this.targetX = this.getLaneX(this.lane);
-      this.tiltX = -0.15; // 左倾斜
-    }
+    if (this.lane <= 0) return false;
+    this.lane--;
+    this.beginSwitch();
+    return true;
   }
 
-  // 切换到右边赛道
   moveRight() {
-    if (this.lane < LANE_COUNT - 1 && this.state !== PLAYER_STATE.SLIDING) {
-      this.lane++;
-      this.targetX = this.getLaneX(this.lane);
-      this.tiltX = 0.15; // 右倾斜
-    }
+    if (this.lane >= LANE_COUNT - 1) return false;
+    this.lane++;
+    this.beginSwitch();
+    return true;
   }
 
-  // 跳跃
+  beginSwitch() {
+    this.switchFrom = this.x;
+    this.targetX = laneX(this.lane);
+    this.switchT = 0;
+    this.tilt = this.targetX > this.switchFrom ? FEEL.tiltOnSwitch : -FEEL.tiltOnSwitch;
+  }
+
   jump() {
-    if (this.state === PLAYER_STATE.RUNNING) {
-      this.state = PLAYER_STATE.JUMPING;
-      this.velocityY = JUMP_VELOCITY;
-      this.scaleY = 1.1; // 起跳时拉伸
+    if (this.state === 'slide') {
+      this.state = 'run';
+      this.slideT = 0;
     }
+    const canJump = this.state === 'run' || this.coyote > 0;
+    if (!canJump) {
+      this.bufferJump = FEEL.inputBuffer; // 预输入：落地前按下也算
+      return false;
+    }
+    this.state = 'jump';
+    this.vy = JUMP_VELOCITY;
+    this.coyote = 0;
+    this.squash = FEEL.squashJump;
+    return true;
   }
 
-  // 下蹲/滑行
   slide() {
-    if (this.state === PLAYER_STATE.RUNNING) {
-      this.state = PLAYER_STATE.SLIDING;
-      this.slideTimer = this.slideDuration;
-      this.scaleY = 0.4; // 压缩高度
+    if (this.state === 'jump') {
+      // 空中下滑：加速落地，落地后进入滑铲
+      this.vy = Math.min(this.vy, -260);
+      this.pendingSlide = true;
+      return false;
     }
+    if (this.state === 'slide') return false;
+    this.state = 'slide';
+    this.slideT = SLIDE_TIME;
+    return true;
   }
 
-  // 更新逻辑
-  update(deltaTime) {
-    this.animTimer += deltaTime;
-
-    // 更新移动
-    this.updateMovement(deltaTime);
-
-    // 更新状态
-    this.updateState(deltaTime);
-
-    // 更新动画
-    this.updateAnimation(deltaTime);
+  takeHit() {
+    if (this.invuln > 0) return 'ignore';
+    if (this.shield > 0) {
+      this.shield--;
+      this.invuln = TIMING.hitInvuln;
+      return 'shield';
+    }
+    return 'dead';
   }
 
-  // 更新移动
-  updateMovement(deltaTime) {
-    // 使用速度模拟平滑移动（更自然的物理效果）
-    const dx = this.targetX - this.x;
-    const moveSpeed = 15; // 移动速度
+  update(dt) {
+    this.anim += dt;
 
-    if (Math.abs(dx) > 0.1) {
-      this.velocityX = dx * moveSpeed;
-      this.x += this.velocityX * deltaTime;
+    // 车道插值（easeOutBack 带一点点回弹，越过目标再回来）
+    if (this.switchT < 1) {
+      this.switchT = Math.min(1, this.switchT + dt / TIMING.laneSwitch);
+      this.x = this.switchFrom + (this.targetX - this.switchFrom) * easeOutBack(this.switchT, 0.6);
     } else {
       this.x = this.targetX;
-      this.velocityX = 0;
     }
 
-    // 跳跃物理
-    if (this.state === PLAYER_STATE.JUMPING) {
-      this.y += this.velocityY;
-      this.velocityY -= GRAVITY;
-
-      // 落地检测
+    // 跳跃
+    if (this.state === 'jump') {
+      this.y += this.vy * dt;
+      this.vy -= GRAVITY * dt;
+      this.coyote = 0;
       if (this.y <= 0) {
         this.y = 0;
-        this.velocityY = 0;
-        this.state = PLAYER_STATE.RUNNING;
-        this.scaleY = 0.8; // 落地时压缩
+        this.vy = 0;
+        this.state = 'run';
+        this.landPulse = 1;
+        this.coyote = FEEL.coyoteTime;
+        this.squash = FEEL.squashLand;
+        if (this.pendingSlide) {
+          this.pendingSlide = false;
+          this.slide();
+        } else if (this.bufferJump > 0) {
+          this.bufferJump = 0;
+          this.jump();
+        }
+      }
+    } else {
+      this.y = 0;
+      this.coyote = Math.max(0, this.coyote - dt);
+    }
+
+    // 滑铲计时
+    if (this.state === 'slide') {
+      this.slideT -= dt;
+      if (this.slideT <= 0) {
+        this.state = 'run';
       }
     }
-  }
 
-  // 更新状态
-  updateState(deltaTime) {
-    // 下蹲计时
-    if (this.state === PLAYER_STATE.SLIDING) {
-      this.slideTimer -= deltaTime;
-      if (this.slideTimer <= 0) {
-        this.state = PLAYER_STATE.RUNNING;
-        this.scaleY = 1;
-      }
+    // 挤压恢复（弹簧感）
+    this.squash = approach(this.squash, 1, 12, dt);
+    this.tilt = approach(this.tilt, 0, 9, dt);
+    this.invuln = Math.max(0, this.invuln - dt);
+    this.landPulse = Math.max(0, this.landPulse - dt * 3.2);
+    this.bufferJump = Math.max(0, this.bufferJump - dt);
+
+    // 眨眼
+    this.blinkT -= dt;
+    if (this.blinkT <= 0) {
+      this.blink = 0.13;
+      this.blinkT = 2.4 + Math.random() * 2.2;
     }
+    this.blink = Math.max(0, this.blink - dt);
   }
 
-  // 更新动画
-  updateAnimation(deltaTime) {
-    // 跑步上下浮动
-    if (this.state === PLAYER_STATE.RUNNING) {
-      this.bobOffset = Math.sin(this.animTimer * 12) * 3;
-    } else {
-      this.bobOffset *= 0.9;
-    }
-
-    // 跳跃时旋转
-    if (this.state === PLAYER_STATE.JUMPING) {
-      this.rotation = Math.sin(this.animTimer * 8) * 0.1;
-    } else {
-      this.rotation *= 0.8;
-    }
-
-    // 左右倾斜恢复
-    this.tiltX *= 0.85;
-
-    // 缩放恢复
-    if (this.state === PLAYER_STATE.RUNNING) {
-      this.scaleY += (1 - this.scaleY) * 0.15;
-    }
+  // 碰撞盒：宽高都收一点，让"擦边"不算死
+  bounds() {
+    const h = this.state === 'slide' ? 36 : 72;
+    const w = 34 * FEEL.hitboxScale;
+    const yBase = this.y + (this.state === 'slide' ? 0 : 4);
+    return { x: this.x - w / 2, y: yBase, w, h };
   }
 
-  // 获取碰撞边界
-  getBounds() {
-    const height = this.state === PLAYER_STATE.SLIDING
-      ? PLAYER_HEIGHT * 0.4
-      : PLAYER_HEIGHT;
-
-    return {
-      x: this.x - PLAYER_WIDTH / 2,
-      y: this.y,
-      width: PLAYER_WIDTH,
-      height: height
-    };
-  }
-
-  // 是否在下蹲
-  isSliding() {
-    return this.state === PLAYER_STATE.SLIDING;
-  }
-
-  // 是否在跳跃
-  isJumping() {
-    return this.state === PLAYER_STATE.JUMPING;
-  }
-
-  // 获取渲染参数
-  getRenderParams() {
+  // 视觉参数
+  render() {
     return {
       x: this.x,
-      y: this.y + this.bobOffset,
-      rotation: this.rotation + this.tiltX,
-      scaleY: this.scaleY,
-      state: this.state
+      y: this.y,
+      tilt: this.tilt,
+      squash: this.squash,
+      state: this.state,
+      slideT: this.slideT,
+      invuln: this.invuln,
+      blink: this.blink,
+      land: this.landPulse,
+      anim: this.anim,
+      berries: this.berries,
+      shield: this.shield,
+      maxShield: this.maxShield
     };
   }
 }

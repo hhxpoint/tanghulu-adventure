@@ -16,7 +16,13 @@
   "compileType": "game",
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "docs" },
+      { "type": "folder", "value": "tools" },
+      { "type": "folder", "value": "images" },
+      { "type": "file", "value": "README.md" },
+      { "type": "file", "value": "LICENSE" }
+    ],
     "include": []
   },
   "isGameTourist": false,
