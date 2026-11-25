@@ -427,3 +427,9 @@ class Game {
 // 启动游戏
 const game = new Game();
 game.init();
+
+// 浏览器预览/自动化测试用：把实例暴露出来，方便读取状态、做确定性回放。
+// 小游戏运行时没有 window，这里不会影响真机。
+if (typeof window !== 'undefined') {
+  window.__game = game;
+}

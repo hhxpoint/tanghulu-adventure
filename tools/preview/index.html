@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=375, height=667, initial-scale=1, user-scalable=no">
+  <title>糖葫芦历险记 · 浏览器预览</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #0b0f14; }
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    canvas { box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+  </style>
+</head>
+<body>
+  <script src="./wx-mock.js"></script>
+  <script type="module">
+    import '../../game.js';
+    window.__gameLoaded = true;
+  </script>
+</body>
+</html>
