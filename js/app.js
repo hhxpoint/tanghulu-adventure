@@ -16,6 +16,7 @@ import { metersOf, scoreOf, nextMilestone } from './scoring.js';
 import { isCleared, overlapsLane, withinZWindow } from './collision.js';
 import { createStore, applyRun, wxStorage } from './save.js';
 import { insetsFrom, hudTop } from './layout.js';
+import { patchContext } from './compat.js';
 
 const STEP = 1 / 60;
 const DESPAWN_Z = 96;
@@ -75,7 +76,7 @@ export class App {
   start() {
     this.canvas = wx.createCanvas();
     this.ctx = this.canvas.getContext('2d');
-    patchCanvas(this.ctx);
+    patchContext(this.ctx);
 
     const info = this.getWindowInfo();
     this.dpr = Math.min(info.pixelRatio || 1, 3);
@@ -130,11 +131,13 @@ export class App {
     if (wx.onHide) {
       wx.onHide(() => {
         if (this.state === STATES.PLAYING) this.pause();
+        this.audio.pauseMusic();
       });
     }
     if (wx.onShow) {
       wx.onShow(() => {
         this.lastTs = 0; // 回到前台时重置时间，避免一帧跳太远
+        this.audio.resumeMusic();
       });
     }
     if (wx.onWindowResize) wx.onWindowResize(() => this.onResize());
@@ -296,22 +299,27 @@ export class App {
     this.fade = 1;
     this.tutorial = this.tutorialSeen ? null : { t: 3.6 };
     this.audio.play('click');
+    this.audio.startMusic();
   }
 
   pause() {
     if (this.state !== STATES.PLAYING) return;
     this.state = STATES.PAUSED;
+    this.audio.duck(true);
     this.fade = 0.6;
   }
 
   resume() {
     this.state = STATES.PLAYING;
+    this.audio.duck(false);
     this.lastTs = 0;
     this.fade = 0.5;
   }
 
   goHome() {
     this.state = STATES.START;
+    this.audio.duck(false);
+    this.audio.startMusic();
     this.fade = 1;
     this.player.reset();
     this.obstacles = [];
@@ -427,6 +435,7 @@ export class App {
     this.comboAge += dt;
     this.shake = Math.max(0, this.shake - dt * 6);
     this.particles.update(dt);
+    this.audio.update(dt);
     this.scene.updateAmbient(dt, this.speedNorm());
 
     if (this.state === STATES.PLAYING) this.updatePlaying(dt);
@@ -449,6 +458,7 @@ export class App {
     // 帧率极高（>60）时也保证动画在走
     this.time += dt;
     this.particles.update(dt);
+    this.audio.update(dt);
     this.scene.updateAmbient(dt, this.speedNorm());
   }
 
@@ -659,17 +669,4 @@ export class App {
       tutorial: this.tutorial ? this.tutorial.t : 0
     };
   }
-}
-
-// 兼容：老基础库没有 ctx.ellipse 时，用 arc + 缩放模拟（填色场景视觉等价）
-function patchCanvas(ctx) {
-  if (!ctx || typeof ctx.ellipse === 'function') return;
-  ctx.ellipse = function (x, y, rx, ry, rotation, start, end, anticlockwise) {
-    ctx.save();
-    ctx.translate(x, y);
-    if (rotation) ctx.rotate(rotation);
-    ctx.scale(Math.max(rx, 0.0001), Math.max(ry, 0.0001));
-    ctx.arc(0, 0, 1, start || 0, end === undefined ? Math.PI * 2 : end, !!anticlockwise);
-    ctx.restore();
-  };
 }

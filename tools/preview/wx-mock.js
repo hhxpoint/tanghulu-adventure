@@ -35,6 +35,29 @@
   const VW = window.innerWidth || DESIGN_WIDTH;
   const VH = window.innerHeight || DESIGN_HEIGHT;
 
+  // 视觉回归：?deterministic=1 用固定种子替换 Math.random，
+  // 配合 __advance() 的虚拟时钟，可以做到帧级可复现的截图。
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('deterministic') === '1') {
+    let seed = 0x9e3779b9;
+    Math.random = function () {
+      seed |= 0;
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // 兼容性演练：?noellipse=1 模拟"老基础库没有 ctx.ellipse"
+  if (params.get('noellipse') === '1') {
+    try {
+      delete CanvasRenderingContext2D.prototype.ellipse;
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
   const canvas = document.createElement('canvas');
   canvas.id = 'game-canvas';
   canvas.width = VW;

@@ -5,6 +5,7 @@
 import { COLORS, mix } from './theme.js';
 import { project, roadHalfWidth, LANE_WIDTH, LANE_COUNT } from './camera.js';
 import { createRng } from './rng.js';
+import { patchContext } from './compat.js';
 
 const ROAD_FAR = 640;
 const ROAD_NEAR = 90;
@@ -97,6 +98,7 @@ export class Scene {
       this.cache = null;
       return;
     }
+    patchContext(c);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, width, height);
 
