@@ -132,3 +132,12 @@ MIT License，详见 [LICENSE](LICENSE)。游戏素材版权归原作者/生成�
 
 - 导入后黑屏：确认项目类型为「小游戏」，不是「小程序」。
 - 真机无法运行：检查小游戏 AppID/体验权限。
+
+<!-- project-chart:start -->
+
+## Project Composition
+
+<a href="assets/project-composition.svg"><img src="assets/project-composition.svg" alt="File type composition of hhxpoint/tanghulu-adventure" width="100%"></a>
+
+<sub>15 files by type · snapshot 2026-12-02</sub>
+<!-- project-chart:end -->
